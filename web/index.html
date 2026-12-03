@@ -13,15 +13,50 @@
 <body>
   <main>
     <aside>
-      <h1>Driving isochrones</h1>
-      <p>Click the map to choose a starting point, then generate travel-time contours.</p>
-      <p id="location">No starting point selected.</p>
-      <div class="point-buttons">
+      <div class="sidebar-header">
+        <button id="open-preferences" type="button" aria-label="Preferences" title="Preferences">
+          <span aria-hidden="true">&#9881;</span>
+        </button>
+        <h1>Driving isochrones</h1>
+      </div>
+      <div id="primary-actions">
+        <form id="form">
+          <button type="submit">Generate isochrones</button>
+        </form>
         <button id="home-location" type="button">Home</button>
+      </div>
+      <p>Click the map or click Home to choose a starting point, then generate travel-time contours.</p>
+      <p id="location">No starting point selected.</p>
+      <h2 id="plan-route-title">Plan Route</h2>
+      <div class="point-buttons">
         <button id="set-start" type="button">Set start on map</button>
         <button id="set-finish" type="button" disabled>Set finish on map</button>
       </div>
       <p id="route-point-status" class="note">Start at your location or select it on the map.</p>
+      <button id="create-route" type="button" disabled>Create route</button>
+      <div id="legend" aria-label="Contour legend"></div>
+      <button id="save-map" type="button">Save map as PNG</button>
+      <p class="note">Routing uses Thailand road data only. Results may be clipped at the border and are estimates, not live traffic. Map tiles require internet access.</p>
+      <div id="messages">
+        <p id="status" role="status" aria-live="polite"></p>
+        <p id="export-status" role="status" aria-live="polite"></p>
+      </div>
+    </aside>
+    <div class="map-shell">
+      <div id="map" aria-label="Map of northern Thailand"></div>
+      <div id="base-map-loading" class="map-loading" role="status" aria-live="polite" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading base map...</span>
+      </div>
+    </div>
+  </main>
+  <dialog id="preferences-dialog" aria-labelledby="preferences-title">
+    <div class="preferences-header">
+      <h2 id="preferences-title">Preferences</h2>
+      <button id="close-preferences" type="button">Close</button>
+    </div>
+    <section aria-labelledby="routing-preferences-title">
+      <h3 id="routing-preferences-title">Routing</h3>
       <label for="route-highways">Highways</label>
       <select id="route-highways">
         <option value="0">Avoid / exclude</option>
@@ -40,10 +75,14 @@
         <option value="prefer" selected>Prefer local roads</option>
         <option value="avoid">Avoid local roads</option>
       </select>
-      <button id="create-route" type="button" disabled>Create route</button>
-      <label for="coordinates">Coordinates for Google Maps</label>
-      <input id="coordinates" readonly value="" placeholder="Right-click the map or select a point">
-      <button id="copy-coordinates" type="button" disabled>Copy coordinates</button>
+    </section>
+    <section aria-labelledby="contour-preferences-title">
+      <h3 id="contour-preferences-title">Isochrones</h3>
+      <label for="minutes">Minutes (up to 12, maximum 500)</label>
+      <input id="minutes" form="form" value="140, 160, 180, 200, 220, 240, 260" autocomplete="off">
+    </section>
+    <section aria-labelledby="map-preferences-title">
+      <h3 id="map-preferences-title">Map</h3>
       <label for="base-map">Base map</label>
       <select id="base-map">
         <option value="osm">OpenStreetMap</option>
@@ -54,27 +93,10 @@
         <option value="opentopomap">OpenTopoMap</option>
         <option value="satellite">Esri Satellite</option>
       </select>
-      <form id="form">
-        <label for="minutes">Minutes (up to 8, maximum 300)</label>
-        <input id="minutes" value="60, 120, 180, 240, 300" autocomplete="off">
-        <button type="submit">Generate isochrones</button>
-      </form>
-      <p id="status" role="status" aria-live="polite"></p>
-      <div id="legend" aria-label="Contour legend"></div>
       <label for="background-lightness">Background lightness: <output id="lightness-value" for="background-lightness">40%</output></label>
       <input id="background-lightness" type="range" min="0" max="100" value="40" aria-describedby="lightness-help">
       <p class="note" id="lightness-help">0% original colors; 100% white.</p>
-      <button id="save-map" type="button">Save map as PNG</button>
-      <p id="export-status" role="status" aria-live="polite"></p>
-      <p class="note">Routing uses Thailand road data only. Results may be clipped at the border and are estimates, not live traffic. Map tiles require internet access.</p>
-    </aside>
-    <div class="map-shell">
-      <div id="map" aria-label="Map of northern Thailand"></div>
-      <div id="base-map-loading" class="map-loading" role="status" aria-live="polite" hidden>
-        <span class="spinner" aria-hidden="true"></span>
-        <span>Loading base map...</span>
-      </div>
-    </div>
-  </main>
+    </section>
+  </dialog>
 </body>
 </html>

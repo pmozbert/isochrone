@@ -1,6 +1,9 @@
 "use strict";
 
-const colors = ["#d73027", "#f46d43", "#fdae61", "#fee08b", "#91bfdb", "#4575b4", "#7056a1", "#429675"];
+const contourColorStops = [
+  [215, 48, 39], [244, 109, 67], [253, 174, 97],
+  [254, 224, 139], [217, 231, 210], [145, 191, 219],
+];
 const lightnessInput = document.getElementById("background-lightness");
 const baseMapSelect = document.getElementById("base-map");
 const map = L.map("map").setView([18.7883, 98.9853], 9);
@@ -73,8 +76,6 @@ const saveButton = document.getElementById("save-map");
 const exportStatus = document.getElementById("export-status");
 const lightnessValue = document.getElementById("lightness-value");
 const baseMapLoading = document.getElementById("base-map-loading");
-const coordinatesInput = document.getElementById("coordinates");
-const copyCoordinatesButton = document.getElementById("copy-coordinates");
 const homeLocationButton = document.getElementById("home-location");
 const setStartButton = document.getElementById("set-start");
 const setFinishButton = document.getElementById("set-finish");
@@ -83,6 +84,7 @@ const routePointStatus = document.getElementById("route-point-status");
 const routeHighways = document.getElementById("route-highways");
 const routeTolls = document.getElementById("route-tolls");
 const routeSurfaces = document.getElementById("route-surfaces");
+const preferencesDialog = document.getElementById("preferences-dialog");
 let origin;
 let marker;
 let layer;
@@ -91,6 +93,21 @@ let finish;
 let finishMarker;
 let routeLayer;
 let pointMode = "start";
+
+function setMessage(element, message, problem = false) {
+  element.textContent = message;
+  element.classList.toggle("problem", problem);
+}
+
+document.getElementById("open-preferences").addEventListener("click", () => {
+  preferencesDialog.showModal();
+});
+document.getElementById("close-preferences").addEventListener("click", () => {
+  preferencesDialog.close();
+});
+preferencesDialog.addEventListener("click", (event) => {
+  if (event.target === preferencesDialog) preferencesDialog.close();
+});
 
 lightnessInput.addEventListener("input", () => {
   tiles.setOpacity(1 - Number(lightnessInput.value) / 100);
@@ -155,12 +172,10 @@ function selectStartingPoint(latlng, message = "Point selected. Generate isochro
   else marker = L.marker(origin).addTo(map);
   clearRoute();
   locationText.textContent = `Start: ${origin.lat.toFixed(5)}, ${origin.lng.toFixed(5)}`;
-  coordinatesInput.value = `${origin.lat.toFixed(6)}, ${origin.lng.toFixed(6)}`;
-  copyCoordinatesButton.disabled = false;
   setFinishButton.disabled = false;
-  status.textContent = layer
+  setMessage(status, layer
     ? "Starting point changed. Existing isochrones remain; generate again to update them."
-    : message;
+    : message);
 }
 
 map.on("click", (event) => {
@@ -182,8 +197,6 @@ function selectFinishPoint(latlng) {
   finish = latlng;
   if (finishMarker) finishMarker.setLatLng(finish);
   else finishMarker = L.marker(finish, { icon: finishIcon }).addTo(map);
-  coordinatesInput.value = `${finish.lat.toFixed(6)}, ${finish.lng.toFixed(6)}`;
-  copyCoordinatesButton.disabled = false;
   if (routeLayer) map.removeLayer(routeLayer);
   routeLayer = undefined;
   pointMode = "start";
@@ -191,7 +204,7 @@ function selectFinishPoint(latlng) {
   setFinishButton.classList.remove("active");
   routePointStatus.textContent = `Finish: ${finish.lat.toFixed(5)}, ${finish.lng.toFixed(5)}`;
   createRouteButton.disabled = false;
-  status.textContent = "Finish point selected. Create route to calculate.";
+  setMessage(status, "Finish point selected. Create route to calculate.");
 }
 
 setStartButton.addEventListener("click", () => {
@@ -216,7 +229,7 @@ map.on("contextmenu", (event) => {
   if (pointMode === "finish") {
     selectFinishPoint(event.latlng);
   } else {
-    selectStartingPoint(event.latlng, "Point selected. Coordinates copied to Google Maps format.");
+    selectStartingPoint(event.latlng, "Point selected.");
   }
   L.popup()
     .setLatLng(event.latlng)
@@ -227,22 +240,17 @@ map.on("contextmenu", (event) => {
 async function copyText(text) {
   try {
     await navigator.clipboard.writeText(text);
-  } catch {
-    coordinatesInput.focus();
-    coordinatesInput.select();
+    setMessage(status, "Coordinates copied.");
+  } catch (error) {
+    setMessage(status, `Could not copy coordinates: ${error.message}`, true);
   }
 }
-
-copyCoordinatesButton.addEventListener("click", async () => {
-  await copyText(coordinatesInput.value);
-  status.textContent = "Coordinates copied.";
-});
 
 function goToCurrentLocation() {
   locationText.textContent = "Finding your location...";
   if (!("geolocation" in navigator)) {
     locationText.textContent = "No starting point selected.";
-    status.textContent = "Location is not supported by this browser. Click the map to select a starting point.";
+    setMessage(status, "Location is not supported by this browser. Click the map to select a starting point.", true);
     return;
   }
 
@@ -261,9 +269,9 @@ function goToCurrentLocation() {
         2: "Current location unavailable. The previous starting point was kept.",
         3: "Location request timed out. The previous starting point was kept.",
       };
-      status.textContent = origin
+      setMessage(status, origin
         ? messages[error.code] || "The previous starting point was kept."
-        : "Click the map to select a starting point.";
+        : "Click the map to select a starting point.", true);
     },
     {
       enableHighAccuracy: true,
@@ -334,6 +342,10 @@ function getRoutingOptions() {
   };
 }
 
+function formatWarnings(warnings) {
+  return warnings?.map((warning) => warning.description || warning.text || JSON.stringify(warning)).join(" ");
+}
+
 createRouteButton.addEventListener("click", async () => {
   if (!origin || !finish) return;
   if (controller) controller.abort();
@@ -346,7 +358,7 @@ createRouteButton.addEventListener("click", async () => {
   const request = new AbortController();
   controller = request;
   createRouteButton.disabled = true;
-  status.textContent = "Calculating local-road route...";
+  setMessage(status, "Calculating local-road route...");
   try {
     const response = await fetch("/route", {
       method: "POST",
@@ -387,16 +399,24 @@ createRouteButton.addEventListener("click", async () => {
     });
     map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
 
+    let message = `Route: ${lengthKm.toFixed(1)} km, about ${timeMinutes} minutes.`;
+    let problem = false;
     if (highwayPreference === 0 && summary.has_highway) {
-      status.textContent = `Route: ${lengthKm.toFixed(1)} km, about ${timeMinutes} minutes. No highway-free alternative was found.`;
+      message += " No highway-free alternative was found.";
+      problem = true;
     } else if (tollPreference === 0 && summary.has_toll) {
-      status.textContent = `Route: ${lengthKm.toFixed(1)} km, about ${timeMinutes} minutes. No toll-free alternative was found.`;
-    } else {
-      status.textContent = `Route: ${lengthKm.toFixed(1)} km, about ${timeMinutes} minutes.`;
+      message += " No toll-free alternative was found.";
+      problem = true;
     }
+    const warnings = formatWarnings(result.warnings);
+    if (warnings) {
+      message += ` Warning: ${warnings}`;
+      problem = true;
+    }
+    setMessage(status, message, problem);
   } catch (error) {
     if (error.name !== "AbortError") {
-      status.textContent = `Could not calculate route: ${error.message}`;
+      setMessage(status, `Could not calculate route: ${error.message}`, true);
     }
   } finally {
     if (controller === request) {
@@ -408,14 +428,26 @@ createRouteButton.addEventListener("click", async () => {
 
 function parseMinutes(text) {
   const parts = text.split(",").map((part) => part.trim());
-  if (parts.length > 8 || parts.some((part) => !/^\d+$/.test(part))) {
-    throw new Error("Enter 1 to 8 whole-minute values separated by commas.");
+  if (parts.length > 12 || parts.some((part) => !/^\d+$/.test(part))) {
+    throw new Error("Enter 1 to 12 whole-minute values separated by commas.");
   }
   const values = parts.map(Number);
-  if (values.some((value) => value < 1 || value > 300) || new Set(values).size !== values.length) {
-    throw new Error("Minutes must be distinct values between 1 and 300.");
+  if (values.some((value) => value < 1 || value > 500) || new Set(values).size !== values.length) {
+    throw new Error("Minutes must be distinct values between 1 and 500.");
   }
   return values.sort((a, b) => a - b);
+}
+
+function contourColors(count) {
+  return Array.from({ length: count }, (_, index) => {
+    const position = count === 1 ? 0 : index * (contourColorStops.length - 1) / (count - 1);
+    const lower = Math.floor(position);
+    const upper = Math.min(lower + 1, contourColorStops.length - 1);
+    const fraction = position - lower;
+    const channels = contourColorStops[lower].map((value, channel) =>
+      Math.round(value + (contourColorStops[upper][channel] - value) * fraction));
+    return `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+  });
 }
 
 form.addEventListener("submit", async (event) => {
@@ -423,21 +455,22 @@ form.addEventListener("submit", async (event) => {
   if (controller) controller.abort();
   clearResult();
   if (!origin) {
-    status.textContent = "Click the map to select a starting point first.";
+    setMessage(status, "Click the map to select a starting point first.", true);
     return;
   }
   let minutes;
   try {
     minutes = parseMinutes(minutesInput.value);
   } catch (error) {
-    status.textContent = error.message;
+    setMessage(status, error.message, true);
     return;
   }
+  const colors = contourColors(minutes.length);
 
   const request = new AbortController();
   controller = request;
   button.disabled = true;
-  status.textContent = "Calculating. Longer travel times can take a while...";
+  setMessage(status, "Calculating. Longer travel times can take a while...");
   const routingOptions = getRoutingOptions();
   try {
     const response = await fetch("/isochrone", {
@@ -486,11 +519,11 @@ form.addEventListener("submit", async (event) => {
       item.append(swatch, document.createTextNode(`${time} minutes`));
       legend.append(item);
     }
-    const warnings = result.warnings?.map((warning) => warning.description || JSON.stringify(warning)).join(" ");
-    status.textContent = warnings ? `Done. ${warnings}` : "Done.";
+    const warnings = formatWarnings(result.warnings);
+    setMessage(status, warnings ? `Done. Warning: ${warnings}` : "Done.", Boolean(warnings));
   } catch (error) {
     if (error.name !== "AbortError") {
-      status.textContent = `Could not calculate isochrones: ${error.message}`;
+      setMessage(status, `Could not calculate isochrones: ${error.message}`, true);
     }
   } finally {
     if (controller === request) {
@@ -624,12 +657,12 @@ async function saveMap() {
 
 saveButton.addEventListener("click", async () => {
   saveButton.disabled = true;
-  exportStatus.textContent = "Preparing image...";
+  setMessage(exportStatus, "Preparing image...");
   try {
     await saveMap();
-    exportStatus.textContent = "PNG download started.";
+    setMessage(exportStatus, "PNG download started.");
   } catch (error) {
-    exportStatus.textContent = `Could not save map: ${error.message}`;
+    setMessage(exportStatus, `Could not save map: ${error.message}`, true);
   } finally {
     saveButton.disabled = false;
   }

@@ -1,18 +1,21 @@
 # Driving isochrones
 
-A local Valhalla routing service and a small Leaflet map centered on Chiang Mai. Click a starting point and enter up to eight distinct travel times, from 1 to 300 minutes.
+A local Valhalla routing service and a small Leaflet map centered on Chiang Mai. Click a starting point and enter up to twelve distinct travel times, from 1 to 500 minutes.
+Contours progress from red for the shortest travel time to light blue for the longest.
 
 On startup, the app requests the browser's current location and uses it as the default starting point. If permission is denied or unavailable, click the map to select a point manually.
 
 Use **Home** at any time to center and select the current location. Changing the starting point keeps existing isochrones visible until you generate again.
 
-Left-click or right-click the map to select a starting point. Right-click also copies the latitude and longitude in Google Maps format and shows an **Open in Google Maps** link. Coordinates can also be copied from the sidebar.
+Left-click or right-click the map to select a starting point. Right-click also copies the latitude and longitude in Google Maps format and shows an **Open in Google Maps** link.
 
-Use **Set finish on map** to select a destination, then choose highway, toll-road, and local-road preferences before using **Create route**. The same costing preferences are used for route calculations and newly generated isochrones. **Avoid / exclude** sends hard exclusion options to Valhalla. **Avoid local roads** excludes unpaved roads. Road quality and dirt-road suitability are not guaranteed.
+Use **Preferences** to adjust highway, toll-road, and local-road routing, the base map and background lightness, and the isochrone minutes. Use **Set finish on map** to select a destination, then choose **Create route**. The same routing preferences are used for route calculations and newly generated isochrones. **Avoid / exclude** sends hard exclusion options to Valhalla. **Avoid local roads** excludes unpaved roads. Road quality and dirt-road suitability are not guaranteed.
 
-Adjust **Background lightness** from the original map colors (0%) to white (100%) to make the contours easier to see. Use **Save map as PNG** to download the current map view, including the chosen base map and background lightness, visible contours, the starting marker, the legend, and the applicable map attribution. Wait for map tiles to finish loading first. PNG preserves the map's text and lines without lossy compression.
+The local Valhalla server enables hard exclusions at startup. Restart it with `docker compose restart valhalla` after updating the startup script.
 
-Use **Base map** to switch among standard, transport, grayscale, and topographic styles. Esri Light Gray is a neutral grayscale option with minimal green areas. NASA ASTER Greyscale Relief provides grayscale shaded terrain with no park-style color fills.
+Adjust **Background lightness** in **Preferences** from the original map colors (0%) to white (100%) to make the contours easier to see. Use **Save map as PNG** to download the current map view, including the chosen base map and background lightness, visible contours, the starting marker, the legend, and the applicable map attribution. Wait for map tiles to finish loading first. PNG preserves the map's text and lines without lossy compression.
+
+Use **Base map** in **Preferences** to switch among standard, transport, grayscale, and topographic styles. Esri Light Gray is a neutral grayscale option with minimal green areas. NASA ASTER Greyscale Relief provides grayscale shaded terrain with no park-style color fills.
 
 ## Run on Windows
 
@@ -31,7 +34,7 @@ The first start downloads the Thailand OpenStreetMap extract (hundreds of MB) an
 docker compose logs -f valhalla
 ```
 
-Wait for `Starting valhalla service with a 300-minute limit`, then press **Ctrl+C** to stop viewing the logs. This does not stop the server.
+Wait for `Starting valhalla service with a 500-minute limit`, then press **Ctrl+C** to stop viewing the logs. This does not stop the server.
 
 To check or stop the services, run these commands from the same folder:
 
@@ -44,7 +47,7 @@ Stopping keeps the downloaded data and routing graph. To start again, run `docke
 
 ## Coverage and limitations
 
-The routing graph contains **Thailand only**; contours can be truncated at national borders or other data boundaries. Choose points within Thailand. A five-hour contour can take significant time and memory. Valhalla uses OpenStreetMap speed limits where available and estimated speeds based on road type and regional defaults otherwise. Actual speeds, turn delays, closures and borders may differ; no live traffic feed is configured. Contours are approximate grid-based areas, not guarantees of reachable destinations.
+The routing graph contains **Thailand only**; contours can be truncated at national borders or other data boundaries. Choose points within Thailand. Long contours can take significant time and memory. Valhalla uses OpenStreetMap speed limits where available and estimated speeds based on road type and regional defaults otherwise. Actual speeds, turn delays, closures and borders may differ; no live traffic feed is configured. Contours are approximate grid-based areas, not guarantees of reachable destinations.
 
 Routing runs locally, but the browser downloads Leaflet and map tiles from external services; internet access is required. Tiles are provided by OpenStreetMap, subject to its [tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 

@@ -25,7 +25,8 @@ export serve_tiles=False
 touch /custom_files/.graph-built
 
 config=/custom_files/valhalla.json
-jq '.service_limits.isochrone.max_time_contour = 300 |
-    .service_limits.isochrone.max_contours = 8' "$config" | sponge "$config"
-echo "INFO: Starting valhalla service with a 300-minute limit."
+jq '.service_limits.isochrone.max_time_contour = 500 |
+    .service_limits.isochrone.max_contours = 12 |
+    .service_limits.allow_hard_exclusions = true' "$config" | sponge "$config"
+echo "INFO: Starting valhalla service with a 500-minute limit."
 exec valhalla_service "$config" "${server_threads:-2}"
