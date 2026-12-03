@@ -4,9 +4,34 @@ const contourColorStops = [
   [215, 48, 39], [244, 109, 67], [253, 174, 97],
   [254, 224, 139], [217, 231, 210], [145, 191, 219],
 ];
+const appLayout = document.querySelector("main");
+const collapseSidebarButton = document.getElementById("collapse-sidebar");
+const openSidebarButton = document.getElementById("open-sidebar");
 const lightnessInput = document.getElementById("background-lightness");
 const baseMapSelect = document.getElementById("base-map");
-const map = L.map("map").setView([18.7883, 98.9853], 9);
+const map = L.map("map", { zoomControl: false }).setView([18.7883, 98.9853], 9);
+L.control.zoom({ position: "topright" }).addTo(map);
+function setSidebarCollapsed(collapsed) {
+  appLayout.classList.toggle("sidebar-collapsed", collapsed);
+  collapseSidebarButton.setAttribute("aria-expanded", String(!collapsed));
+  openSidebarButton.setAttribute("aria-expanded", String(!collapsed));
+  openSidebarButton.hidden = !collapsed;
+}
+
+collapseSidebarButton.addEventListener("click", () => setSidebarCollapsed(true));
+openSidebarButton.addEventListener("click", () => setSidebarCollapsed(false));
+
+const esriTransportationLayer = {
+  url: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+  maxZoom: 19,
+  attribution: 'Transportation &copy; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+};
+const esriBoundariesAndPlacesLayer = {
+  url: "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+  maxZoom: 19,
+  attribution: 'Boundaries &amp; places &copy; Esri, HERE, Garmin, &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, GIS user community',
+};
+const esriRoadsAndBoundariesLayers = [esriTransportationLayer, esriBoundariesAndPlacesLayer];
 const baseMaps = {
   "osm": {
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -29,6 +54,20 @@ const baseMaps = {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://memomaps.de/">ÖPNVKarte</a>',
     exportAttribution: "© OpenStreetMap contributors · © ÖPNVKarte",
     exportUrl: "memomaps.de",
+  },
+  "mierune-color": {
+    url: "https://tile.mierune.co.jp/mierune/{z}/{x}/{y}.png",
+    maxZoom: 18,
+    attribution: '<a href="https://mierune.co.jp">MIERUNE Inc.</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    exportAttribution: "© MIERUNE · © OpenMapTiles · © OpenStreetMap contributors",
+    exportUrl: "mierune.co.jp · openmaptiles.org · openstreetmap.org/copyright",
+  },
+  "mierune-mono": {
+    url: "https://tile.mierune.co.jp/mierune_mono/{z}/{x}/{y}.png",
+    maxZoom: 18,
+    attribution: '<a href="https://mierune.co.jp">MIERUNE Inc.</a> &copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    exportAttribution: "© MIERUNE · © OpenMapTiles · © OpenStreetMap contributors",
+    exportUrl: "mierune.co.jp · openmaptiles.org · openstreetmap.org/copyright",
   },
   "gray": {
     url: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
@@ -59,12 +98,36 @@ const baseMaps = {
     exportAttribution: "© Esri",
     exportUrl: "esri.com",
   },
+  "satellite-hybrid": {
+    layers: [
+      {
+        url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        maxZoom: 19,
+        attribution: 'Imagery &copy; <a href="https://www.esri.com/">Esri</a>',
+      },
+      ...esriRoadsAndBoundariesLayers,
+    ],
+    exportAttribution: "© Esri · HERE · Garmin · OpenStreetMap contributors · GIS user community",
+    exportUrl: "server.arcgisonline.com",
+  },
+  "roads-boundaries": {
+    layers: esriRoadsAndBoundariesLayers,
+    exportAttribution: "© Esri · HERE · Garmin · OpenStreetMap contributors · GIS user community",
+    exportUrl: "server.arcgisonline.com",
+  },
 };
-let tiles = L.tileLayer(baseMaps[baseMapSelect.value].url, {
-  ...baseMaps[baseMapSelect.value],
-  opacity: 1 - Number(lightnessInput.value) / 100,
-  crossOrigin: "anonymous",
-}).addTo(map);
+function createBaseMapLayers(baseMap) {
+  const opacity = 1 - Number(lightnessInput.value) / 100;
+  const layerDefinitions = baseMap.layers || [baseMap];
+  return layerDefinitions.map(({ url, ...options }) =>
+    L.tileLayer(url, { ...options, opacity, crossOrigin: "anonymous" }));
+}
+
+let tiles = createBaseMapLayers(baseMaps[baseMapSelect.value]);
+tiles.forEach((tileLayer) => tileLayer.addTo(map));
+let pendingTiles = null;
+let activeBaseMap = baseMapSelect.value;
+let baseMapSwitchTimeout;
 
 const form = document.getElementById("form");
 const minutesInput = document.getElementById("minutes");
@@ -82,7 +145,6 @@ const homeLocationButton = document.getElementById("home-location");
 const createRouteButton = document.getElementById("create-route");
 const routePointStatus = document.getElementById("route-point-status");
 const routeStops = document.getElementById("route-stops");
-const routeReorderHelp = document.getElementById("route-reorder-help");
 const routeUpdateStatus = document.getElementById("route-update-status");
 const routeObjective = document.getElementById("route-objective");
 const routeHighways = document.getElementById("route-highways");
@@ -157,7 +219,10 @@ for (const preference of [
 }
 
 lightnessInput.addEventListener("input", () => {
-  tiles.setOpacity(1 - Number(lightnessInput.value) / 100);
+  tiles.forEach((tileLayer) => tileLayer.setOpacity(1 - Number(lightnessInput.value) / 100));
+  if (pendingTiles) {
+    pendingTiles.forEach((tileLayer) => tileLayer.setOpacity(1 - Number(lightnessInput.value) / 100));
+  }
   lightnessValue.textContent = `${lightnessInput.value}%`;
 });
 
@@ -176,34 +241,43 @@ contourDenoiseInput.addEventListener("input", () => {
 
 baseMapSelect.addEventListener("change", () => {
   const selected = baseMaps[baseMapSelect.value];
+  if (pendingTiles) pendingTiles.forEach((tileLayer) => map.removeLayer(tileLayer));
+  window.clearTimeout(baseMapSwitchTimeout);
+
   const previousTiles = tiles;
   baseMapLoading.hidden = false;
-  tiles = L.tileLayer(selected.url, {
-    ...selected,
-    opacity: 1 - Number(lightnessInput.value) / 100,
-    crossOrigin: "anonymous",
-  }).addTo(map);
+  const nextTiles = createBaseMapLayers(selected);
+  pendingTiles = nextTiles;
+  nextTiles.forEach((tileLayer) => tileLayer.addTo(map));
 
   let switchFinished = false;
-  let loadedTile = false;
+  const loadedLayers = new Set();
   const finishSwitch = () => {
-    if (switchFinished) return;
+    if (switchFinished || pendingTiles !== nextTiles || loadedLayers.size !== nextTiles.length) return;
     switchFinished = true;
-    map.removeLayer(previousTiles);
+    previousTiles.forEach((tileLayer) => map.removeLayer(tileLayer));
+    tiles = nextTiles;
+    pendingTiles = null;
+    activeBaseMap = baseMapSelect.value;
     baseMapLoading.hidden = true;
+    window.clearTimeout(baseMapSwitchTimeout);
   };
-  tiles.on("tileload", () => {
-    if (loadedTile) return;
-    loadedTile = true;
-    finishSwitch();
+  nextTiles.forEach((tileLayer) => {
+    tileLayer.on("tileload", () => {
+      loadedLayers.add(tileLayer);
+      finishSwitch();
+    });
+    tileLayer.on("tileerror", () => {
+      if (pendingTiles === nextTiles && loadedLayers.size !== nextTiles.length) {
+        baseMapLoading.hidden = true;
+      }
+    });
   });
-  tiles.on("tileerror", () => {
-    if (!loadedTile) baseMapLoading.hidden = true;
-  });
-  const switchTimeout = window.setTimeout(() => {
-    if (!switchFinished) {
-      map.removeLayer(tiles);
-      tiles = previousTiles;
+  baseMapSwitchTimeout = window.setTimeout(() => {
+    if (pendingTiles === nextTiles && !switchFinished) {
+      nextTiles.forEach((tileLayer) => map.removeLayer(tileLayer));
+      pendingTiles = null;
+      baseMapSelect.value = activeBaseMap;
       baseMapLoading.hidden = true;
     }
   }, 15000);
@@ -403,7 +477,6 @@ function renderRouteStops() {
     item.append(controls);
     routeStops.append(item);
   });
-  routeReorderHelp.hidden = !origin || !finish;
 }
 
 function clearRoute() {
@@ -1010,7 +1083,7 @@ async function saveMap() {
   if (!width || !height) throw new Error("The map is not visible.");
 
   const tileImages = visibleMapElements(".leaflet-tile", mapBounds);
-  if (tiles.isLoading() || !tileImages.length ||
+  if (pendingTiles || tiles.some((tileLayer) => tileLayer.isLoading()) || !tileImages.length ||
       tileImages.some(({ element }) => !element.complete || !element.naturalWidth)) {
     throw new Error("Map tiles are still loading or failed to load. Wait and try again.");
   }
@@ -1057,12 +1130,16 @@ async function saveMap() {
   context.beginPath();
   context.rect(0, 0, width, height);
   context.clip();
-  context.save();
-  context.globalAlpha = tiles.options.opacity;
   for (const item of tileImages) {
+    const tileLayer = tiles.find((candidate) => {
+      const container = candidate.getContainer();
+      return container && container.contains(item.element);
+    });
+    if (!tileLayer) throw new Error("A base map tile could not be matched to its layer.");
+    context.globalAlpha = tileLayer.options.opacity;
     context.drawImage(item.element, item.x, item.y, item.width, item.height);
   }
-  context.restore();
+  context.globalAlpha = 1;
   for (const item of overlays) {
     const url = URL.createObjectURL(new Blob([item.svg], { type: "image/svg+xml" }));
     try {

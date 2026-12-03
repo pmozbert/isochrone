@@ -12,12 +12,16 @@
 </head>
 <body>
   <main>
-    <aside>
+    <aside id="sidebar">
       <div class="sidebar-header">
         <button id="open-preferences" type="button" aria-label="Preferences" title="Preferences">
           <span aria-hidden="true">&#9881;</span>
         </button>
         <h1>Driving isochrones</h1>
+        <button id="collapse-sidebar" class="sidebar-toggle" type="button"
+          aria-label="Collapse sidebar" aria-controls="sidebar" aria-expanded="true" title="Collapse sidebar">
+          <span aria-hidden="true">&lt;&lt;</span>
+        </button>
       </div>
       <div id="primary-actions">
         <form id="form">
@@ -30,7 +34,6 @@
       <h2 id="plan-route-title">Plan Route</h2>
       <p id="route-point-status" class="note">Start at your location or select it on the map.</p>
       <ol id="route-stops" aria-label="Route stops"></ol>
-      <p id="route-reorder-help" class="note" hidden>Drag stops to reorder them; the first is Start and the last is End. Use arrow keys on a handle to reorder.</p>
       <p id="route-update-status" class="note" role="status" aria-live="polite"></p>
       <button id="create-route" type="button" disabled>Create route</button>
       <div id="legend" aria-label="Contour legend"></div>
@@ -42,6 +45,10 @@
       </div>
     </aside>
     <div class="map-shell">
+      <button id="open-sidebar" type="button" aria-label="Open sidebar" aria-controls="sidebar"
+        aria-expanded="false" title="Open sidebar" hidden>
+        <span aria-hidden="true">&gt;&gt;</span>
+      </button>
       <div id="map" aria-label="Map of northern Thailand"></div>
       <div id="base-map-loading" class="map-loading" role="status" aria-live="polite" hidden>
         <span class="spinner" aria-hidden="true"></span>
@@ -118,10 +125,14 @@
         <option value="osm">OpenStreetMap</option>
         <option value="osm-de">OpenStreetMap DE</option>
         <option value="transport">OpenStreetMap Transport</option>
+        <option value="mierune-color">MIERUNE Color</option>
+        <option value="mierune-mono">MIERUNE Mono</option>
         <option value="gray">Esri Light Gray</option>
         <option value="nasa-aster">NASA ASTER Greyscale Relief</option>
         <option value="opentopomap">OpenTopoMap</option>
         <option value="satellite">Esri Satellite</option>
+        <option value="satellite-hybrid">Esri Satellite + Roads &amp; Boundaries</option>
+        <option value="roads-boundaries">Esri Roads &amp; Boundaries</option>
       </select>
       <label for="background-lightness">Background lightness: <output id="lightness-value" for="background-lightness">40%</output></label>
       <input id="background-lightness" type="range" min="0" max="100" value="40" aria-describedby="lightness-help">

@@ -17,7 +17,7 @@ The local Valhalla server enables hard exclusions at startup. Restart it with `d
 
 Adjust **Background lightness** in **Preferences** from the original map colors (0%) to white (100%) to make the contours easier to see. Use **Save map as PNG** to download the current map view, including the chosen base map and background lightness, visible contours, route markers, the legend, and the applicable map attribution. Wait for map tiles to finish loading first. PNG preserves the map's text and lines without lossy compression.
 
-Use **Base map** in **Preferences** to switch among standard, transport, grayscale, and topographic styles. Esri Light Gray is a neutral grayscale option with minimal green areas. NASA ASTER Greyscale Relief provides grayscale shaded terrain with no park-style color fills.
+Use **Base map** in **Preferences** to switch among standard, transport, grayscale, and topographic styles. **Esri Satellite + Roads & Boundaries** layers Esri satellite imagery with transportation and political-boundary overlays; it includes road and place labels. **Esri Roads & Boundaries** shows those transportation and boundary/place overlays without satellite imagery, on a white background. **MIERUNE Color** and **MIERUNE Mono** are keyless, minimal line maps with roads, railways, and water, without labels or park fills; political boundaries may be absent or inconsistent. Esri Light Gray is a neutral grayscale option with minimal green areas. NASA ASTER Greyscale Relief provides grayscale shaded terrain with no park-style color fills.
 
 ## Run on Windows
 
