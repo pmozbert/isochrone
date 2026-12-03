@@ -1,0 +1,18 @@
+# Local Valhalla downloads and generated routing graph
+data/
+
+# Local environment and secret files
+.env
+.env.*
+!.env.example
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp

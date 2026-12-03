@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Driving isochrones</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="style.css">
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <main>
+    <aside>
+      <h1>Driving isochrones</h1>
+      <p>Click the map to choose a starting point, then generate travel-time contours.</p>
+      <p id="location">No starting point selected.</p>
+      <div class="point-buttons">
+        <button id="home-location" type="button">Home</button>
+        <button id="set-start" type="button">Set start on map</button>
+        <button id="set-finish" type="button" disabled>Set finish on map</button>
+      </div>
+      <p id="route-point-status" class="note">Start at your location or select it on the map.</p>
+      <label for="route-highways">Highways</label>
+      <select id="route-highways">
+        <option value="0">Avoid / exclude</option>
+        <option value="0.5">Neutral</option>
+        <option value="1">Prefer</option>
+      </select>
+      <label for="route-tolls">Toll roads</label>
+      <select id="route-tolls">
+        <option value="0">Avoid / exclude</option>
+        <option value="0.5">Neutral</option>
+        <option value="1">Prefer</option>
+      </select>
+      <label for="route-surfaces">Local and dirt roads</label>
+      <select id="route-surfaces">
+        <option value="balanced">Balanced</option>
+        <option value="prefer" selected>Prefer local roads</option>
+        <option value="avoid">Avoid local roads</option>
+      </select>
+      <button id="create-route" type="button" disabled>Create route</button>
+      <label for="coordinates">Coordinates for Google Maps</label>
+      <input id="coordinates" readonly value="" placeholder="Right-click the map or select a point">
+      <button id="copy-coordinates" type="button" disabled>Copy coordinates</button>
+      <label for="base-map">Base map</label>
+      <select id="base-map">
+        <option value="osm">OpenStreetMap</option>
+        <option value="osm-de">OpenStreetMap DE</option>
+        <option value="transport">OpenStreetMap Transport</option>
+        <option value="gray">Esri Light Gray</option>
+        <option value="nasa-aster">NASA ASTER Greyscale Relief</option>
+        <option value="opentopomap">OpenTopoMap</option>
+        <option value="satellite">Esri Satellite</option>
+      </select>
+      <form id="form">
+        <label for="minutes">Minutes (up to 8, maximum 300)</label>
+        <input id="minutes" value="60, 120, 180, 240, 300" autocomplete="off">
+        <button type="submit">Generate isochrones</button>
+      </form>
+      <p id="status" role="status" aria-live="polite"></p>
+      <div id="legend" aria-label="Contour legend"></div>
+      <label for="background-lightness">Background lightness: <output id="lightness-value" for="background-lightness">40%</output></label>
+      <input id="background-lightness" type="range" min="0" max="100" value="40" aria-describedby="lightness-help">
+      <p class="note" id="lightness-help">0% original colors; 100% white.</p>
+      <button id="save-map" type="button">Save map as PNG</button>
+      <p id="export-status" role="status" aria-live="polite"></p>
+      <p class="note">Routing uses Thailand road data only. Results may be clipped at the border and are estimates, not live traffic. Map tiles require internet access.</p>
+    </aside>
+    <div class="map-shell">
+      <div id="map" aria-label="Map of northern Thailand"></div>
+      <div id="base-map-loading" class="map-loading" role="status" aria-live="polite" hidden>
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Loading base map...</span>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
