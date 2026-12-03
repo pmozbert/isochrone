@@ -77,10 +77,11 @@ const exportStatus = document.getElementById("export-status");
 const lightnessValue = document.getElementById("lightness-value");
 const baseMapLoading = document.getElementById("base-map-loading");
 const homeLocationButton = document.getElementById("home-location");
-const setStartButton = document.getElementById("set-start");
-const setFinishButton = document.getElementById("set-finish");
 const createRouteButton = document.getElementById("create-route");
 const routePointStatus = document.getElementById("route-point-status");
+const routeStops = document.getElementById("route-stops");
+const routeReorderHelp = document.getElementById("route-reorder-help");
+const routeUpdateStatus = document.getElementById("route-update-status");
 const routeHighways = document.getElementById("route-highways");
 const routeTolls = document.getElementById("route-tolls");
 const routeSurfaces = document.getElementById("route-surfaces");
@@ -92,12 +93,33 @@ let controller;
 let finish;
 let finishMarker;
 let routeLayer;
-let pointMode = "start";
+let activeMapPopup;
+let routeRequest;
+let routeNeedsUpdate = false;
+let locationRequestId = 0;
+const waypoints = [];
+const maxWaypoints = 18;
 
 function setMessage(element, message, problem = false) {
   element.textContent = message;
   element.classList.toggle("problem", problem);
 }
+
+map.on("popupopen", (event) => {
+  activeMapPopup = event.popup;
+});
+map.on("popupclose", (event) => {
+  if (activeMapPopup === event.popup) activeMapPopup = undefined;
+});
+function closePopupOnOutsideClick(event) {
+  if (activeMapPopup && !activeMapPopup.getElement().contains(event.target)) {
+    map.closePopup(activeMapPopup);
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
+document.addEventListener("click", closePopupOnOutsideClick, true);
+document.addEventListener("contextmenu", closePopupOnOutsideClick, true);
 
 document.getElementById("open-preferences").addEventListener("click", () => {
   preferencesDialog.showModal();
@@ -155,36 +177,228 @@ function clearResult() {
   legend.replaceChildren();
 }
 
+function waypointIcon(number) {
+  return L.divIcon({
+    className: "waypoint-marker",
+    html: `<span aria-label="Waypoint ${number}">${number}</span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
+function routeChanged() {
+  if (routeRequest) routeRequest.abort();
+  routeNeedsUpdate = true;
+  routeUpdateStatus.textContent = "Route stops changed. Click Create route to update the route.";
+  setMessage(status, "Route stops changed. Click Create route to update the route.");
+}
+
+function updateRouteStops(points) {
+  const startChanged = origin !== points[0];
+  if (startChanged) {
+    locationRequestId++;
+    if (controller) controller.abort();
+    origin = points[0];
+    marker.setLatLng(origin);
+    locationText.textContent = `Start: ${origin.lat.toFixed(5)}, ${origin.lng.toFixed(5)}`;
+  }
+  finish = points[points.length - 1];
+  finishMarker.setLatLng(finish);
+  while (waypoints.length > points.length - 2) {
+    map.removeLayer(waypoints.pop().marker);
+  }
+  waypoints.forEach((waypoint, index) => {
+    waypoint.latlng = points[index + 1];
+    waypoint.marker.setLatLng(waypoint.latlng);
+  });
+  routePointStatus.textContent = `Finish: ${finish.lat.toFixed(5)}, ${finish.lng.toFixed(5)}`;
+  renderRouteStops();
+  routeChanged();
+  if (startChanged && layer) {
+    setMessage(status, "Starting point changed. Existing isochrones remain; generate again to update them. Click Create route to update the route.");
+  }
+}
+
+function moveRouteStop(from, to) {
+  const points = [origin, ...waypoints.map((waypoint) => waypoint.latlng), finish];
+  if (!origin || !finish || from === to || to < 0 || to >= points.length) return;
+  const restoreFocus = routeStops.contains(document.activeElement);
+  points.splice(to, 0, points.splice(from, 1)[0]);
+  updateRouteStops(points);
+  if (restoreFocus) routeStops.querySelector(`.route-stop-row[data-index="${to}"] .drag-handle`).focus();
+}
+
+function removeRouteStop(index) {
+  const lastIndex = waypoints.length + 1;
+  const restoreFocus = routeStops.contains(document.activeElement);
+  if (!waypoints.length && (index === 0 || index === lastIndex)) {
+    if (index === 0) {
+      locationRequestId++;
+      if (controller) controller.abort();
+      origin = undefined;
+      if (marker) map.removeLayer(marker);
+      marker = undefined;
+      locationText.textContent = "No starting point selected.";
+    }
+    clearRoute();
+    setMessage(status, index === 0
+      ? (layer ? "Start and route dismissed. Existing isochrones remain." : "Start and route dismissed.")
+      : "Route and end point dismissed. Starting point is kept.");
+    return;
+  }
+  const points = [origin, ...waypoints.map((waypoint) => waypoint.latlng), finish];
+  points.splice(index, 1);
+  updateRouteStops(points);
+  if (restoreFocus) {
+    const target = Math.min(index, points.length - 1);
+    routeStops.querySelector(`.route-stop-row[data-index="${target}"] .drag-handle`).focus();
+  }
+}
+
+function renderRouteStops() {
+  const stops = [
+    { label: "Start", point: origin },
+    ...waypoints.map((waypoint, index) => {
+      waypoint.marker.setIcon(waypointIcon(index + 1));
+      return { label: `Waypoint ${index + 1}`, point: waypoint.latlng };
+    }),
+    { label: "End", point: finish },
+  ];
+  routeStops.replaceChildren();
+  stops.forEach(({ label: stopLabel, point }, index) => {
+    const item = document.createElement("li");
+    item.className = "route-stop-row";
+    item.dataset.index = index;
+    if (index === 0) item.id = "route-start";
+    if (index === stops.length - 1) item.id = "route-end";
+    const label = document.createElement("span");
+    label.className = "route-stop-label";
+    label.textContent = point
+      ? `${stopLabel}: ${point.lat.toFixed(5)}, ${point.lng.toFixed(5)}`
+      : `${stopLabel}: not selected`;
+    item.append(label);
+    if (!point) {
+      routeStops.append(item);
+      return;
+    }
+    const controls = document.createElement("span");
+    controls.className = "route-stop-controls";
+    const control = (text, description, action) => {
+      const element = document.createElement("button");
+      element.type = "button";
+      element.textContent = text;
+      element.setAttribute("aria-label", description);
+      element.title = description;
+      if (action) element.addEventListener("click", action);
+      controls.append(element);
+      return element;
+    };
+    const handle = control("\u2630", `Reorder ${stopLabel.toLowerCase()} using drag or arrow keys`);
+    handle.className = "drag-handle";
+    handle.disabled = !origin || !finish;
+    handle.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        moveRouteStop(index, index + (event.key === "ArrowUp" ? -1 : 1));
+      }
+    });
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      handle.setPointerCapture(event.pointerId);
+      let targetIndex = index;
+      let scrollFrame;
+      let pointerPosition;
+      const sidebar = routeStops.closest("aside");
+      const clearHighlight = () => routeStops.querySelectorAll(".drop-target").forEach((row) => row.classList.remove("drop-target"));
+      const updateTarget = ({ clientX, clientY }) => {
+        const row = document.elementFromPoint(clientX, clientY)?.closest(".route-stop-row");
+        const end = routeStops.querySelector("#route-end");
+        const endBounds = end.getBoundingClientRect();
+        const sidebarBounds = sidebar.getBoundingClientRect();
+        clearHighlight();
+        if (row && routeStops.contains(row)) {
+          targetIndex = Number(row.dataset.index);
+          row.classList.add("drop-target");
+        } else if (finish && clientX >= endBounds.left && clientX <= endBounds.right &&
+                   clientY >= endBounds.top && clientY <= sidebarBounds.bottom) {
+          targetIndex = stops.length - 1;
+          end.classList.add("drop-target");
+        } else {
+          targetIndex = index;
+        }
+      };
+      const scrollWhileDragging = () => {
+        scrollFrame = undefined;
+        const bounds = sidebar.getBoundingClientRect();
+        const { clientX, clientY } = pointerPosition;
+        if (clientX < bounds.left || clientX > bounds.right || clientY < bounds.top || clientY > bounds.bottom) return;
+        const direction = clientY < bounds.top + 48 ? -1 : clientY > bounds.bottom - 48 ? 1 : 0;
+        if (!direction) return;
+        const previousScroll = sidebar.scrollTop;
+        sidebar.scrollTop += direction * 12;
+        if (sidebar.scrollTop !== previousScroll) {
+          updateTarget(pointerPosition);
+          scrollFrame = requestAnimationFrame(scrollWhileDragging);
+        }
+      };
+      const onMove = (moveEvent) => {
+        pointerPosition = { clientX: moveEvent.clientX, clientY: moveEvent.clientY };
+        updateTarget(pointerPosition);
+        if (scrollFrame === undefined) scrollFrame = requestAnimationFrame(scrollWhileDragging);
+      };
+      const onEnd = (endEvent) => {
+        handle.removeEventListener("pointermove", onMove);
+        handle.removeEventListener("pointerup", onEnd);
+        handle.removeEventListener("pointercancel", onEnd);
+        handle.removeEventListener("lostpointercapture", onEnd);
+        if (scrollFrame !== undefined) cancelAnimationFrame(scrollFrame);
+        clearHighlight();
+        if (endEvent.type === "pointerup") moveRouteStop(index, targetIndex);
+      };
+      handle.addEventListener("pointermove", onMove);
+      handle.addEventListener("pointerup", onEnd);
+      handle.addEventListener("pointercancel", onEnd);
+      handle.addEventListener("lostpointercapture", onEnd);
+    });
+    control("\u00d7", `Remove ${stopLabel.toLowerCase()}`, () => removeRouteStop(index));
+    item.append(controls);
+    routeStops.append(item);
+  });
+  routeReorderHelp.hidden = !origin || !finish;
+}
+
 function clearRoute() {
+  if (routeRequest) routeRequest.abort();
   if (routeLayer) map.removeLayer(routeLayer);
   routeLayer = undefined;
   if (finishMarker) map.removeLayer(finishMarker);
   finishMarker = undefined;
   finish = undefined;
+  for (const waypoint of waypoints) map.removeLayer(waypoint.marker);
+  waypoints.length = 0;
+  routeNeedsUpdate = false;
+  routeUpdateStatus.textContent = "";
   createRouteButton.disabled = true;
-  setFinishButton.disabled = !origin;
+  routePointStatus.textContent = origin
+    ? "Start selected. Choose an end point on the map."
+    : "Start at your location or select it on the map.";
+  renderRouteStops();
 }
 
 function selectStartingPoint(latlng, message = "Point selected. Generate isochrones to calculate.") {
+  locationRequestId++;
   if (controller) controller.abort();
   origin = latlng;
   if (marker) marker.setLatLng(origin);
   else marker = L.marker(origin).addTo(map);
   clearRoute();
   locationText.textContent = `Start: ${origin.lat.toFixed(5)}, ${origin.lng.toFixed(5)}`;
-  setFinishButton.disabled = false;
   setMessage(status, layer
     ? "Starting point changed. Existing isochrones remain; generate again to update them."
     : message);
 }
 
-map.on("click", (event) => {
-  if (pointMode === "finish") {
-    selectFinishPoint(event.latlng);
-  } else {
-    selectStartingPoint(event.latlng);
-  }
-});
+map.on("click", (event) => showMapActions(event.latlng));
 
 const finishIcon = L.divIcon({
   className: "finish-marker",
@@ -194,33 +408,83 @@ const finishIcon = L.divIcon({
 });
 
 function selectFinishPoint(latlng) {
+  if (routeRequest) routeRequest.abort();
   finish = latlng;
   if (finishMarker) finishMarker.setLatLng(finish);
   else finishMarker = L.marker(finish, { icon: finishIcon }).addTo(map);
   if (routeLayer) map.removeLayer(routeLayer);
   routeLayer = undefined;
-  pointMode = "start";
-  setStartButton.classList.remove("active");
-  setFinishButton.classList.remove("active");
   routePointStatus.textContent = `Finish: ${finish.lat.toFixed(5)}, ${finish.lng.toFixed(5)}`;
   createRouteButton.disabled = false;
+  renderRouteStops();
+  if (waypoints.length) routeChanged();
   setMessage(status, "Finish point selected. Create route to calculate.");
 }
 
-setStartButton.addEventListener("click", () => {
-  pointMode = "start";
-  setStartButton.classList.add("active");
-  setFinishButton.classList.remove("active");
-  routePointStatus.textContent = "Click the map to set the starting point.";
-});
+function showMapActions(latlng, selectedRoute, directionsUrl, googleWaypointsLimited = false) {
+  const coordinates = `${latlng.lat.toFixed(6)}, ${latlng.lng.toFixed(6)}`;
+  const content = document.createElement("div");
+  content.className = "map-actions";
+  const location = document.createElement("strong");
+  location.textContent = coordinates;
+  content.append(location);
 
-setFinishButton.addEventListener("click", () => {
-  if (!origin) return;
-  pointMode = "finish";
-  setFinishButton.classList.add("active");
-  setStartButton.classList.remove("active");
-  routePointStatus.textContent = "Click the map to set the finish point.";
-});
+  const addAction = (label, action, disabled = false) => {
+    const actionButton = document.createElement("button");
+    actionButton.type = "button";
+    actionButton.textContent = label;
+    actionButton.disabled = disabled;
+    actionButton.addEventListener("click", action);
+    content.append(actionButton);
+  };
+  addAction("Copy location", () => copyText(coordinates));
+  if (selectedRoute) {
+    const directionsLink = document.createElement("a");
+    directionsLink.className = "route-link";
+    directionsLink.href = directionsUrl;
+    directionsLink.target = "_blank";
+    directionsLink.rel = "noopener noreferrer";
+    directionsLink.textContent = "Open route in Google Maps";
+    content.append(directionsLink);
+    const note = document.createElement("p");
+    note.textContent = routeNeedsUpdate
+      ? "This route is out of date. Create the route again before opening it in Google Maps."
+      : googleWaypointsLimited
+        ? "Google Maps includes only the first three waypoints and may choose a different route."
+        : "Google Maps may choose a different route.";
+    content.append(note);
+    addAction("Dismiss route", () => {
+      if (routeLayer === selectedRoute) {
+        clearRoute();
+        setMessage(status, "Route and end point dismissed. Starting point is kept.");
+      }
+      map.closePopup();
+    });
+  } else {
+    addAction("Set start point", () => {
+      selectStartingPoint(latlng);
+      map.closePopup();
+    });
+    addAction("Set end point", () => {
+      selectFinishPoint(latlng);
+      map.closePopup();
+    }, !origin);
+    if (routeLayer) {
+      addAction("Add waypoint", () => {
+        if (waypoints.length >= maxWaypoints) {
+          setMessage(status, `A route can have at most ${maxWaypoints} waypoints.`, true);
+          return;
+        }
+        const waypoint = { latlng, marker: L.marker(latlng, { icon: waypointIcon(waypoints.length + 1) }).addTo(map) };
+        waypoints.push(waypoint);
+        renderRouteStops();
+        routeChanged();
+        map.closePopup();
+      });
+    }
+  }
+  L.popup().setLatLng(latlng).setContent(content).openOn(map);
+}
 
 map.on("contextmenu", (event) => {
   event.originalEvent.preventDefault();
@@ -242,20 +506,23 @@ async function copyText(text) {
 }
 
 function goToCurrentLocation() {
+  const requestId = ++locationRequestId;
   locationText.textContent = "Finding your location...";
   if (!("geolocation" in navigator)) {
     locationText.textContent = "No starting point selected.";
-    setMessage(status, "Location is not supported by this browser. Click the map to select a starting point.", true);
+    setMessage(status, "Location is not supported by this browser. Click the map and choose Set start point.", true);
     return;
   }
 
   navigator.geolocation.getCurrentPosition(
     (position) => {
+      if (requestId !== locationRequestId) return;
       const currentLocation = L.latLng(position.coords.latitude, position.coords.longitude);
       selectStartingPoint(currentLocation, "Current location selected. Generate isochrones to calculate.");
       map.setView(currentLocation, 12);
     },
     (error) => {
+      if (requestId !== locationRequestId) return;
       locationText.textContent = origin
         ? `Start: ${origin.lat.toFixed(5)}, ${origin.lng.toFixed(5)}`
         : "No starting point selected.";
@@ -266,7 +533,7 @@ function goToCurrentLocation() {
       };
       setMessage(status, origin
         ? messages[error.code] || "The previous starting point was kept."
-        : "Click the map to select a starting point.", true);
+        : "Click the map and choose Set start point.", true);
     },
     {
       enableHighAccuracy: true,
@@ -277,6 +544,7 @@ function goToCurrentLocation() {
 }
 
 homeLocationButton.addEventListener("click", goToCurrentLocation);
+renderRouteStops();
 goToCurrentLocation();
 
 function decodePolyline(encoded, precision = 6) {
@@ -337,6 +605,41 @@ function getRoutingOptions() {
   };
 }
 
+function googleMapsDirectionsUrl(start, end, coordinates, routingOptions, routeWaypoints) {
+  const url = new URL("https://www.google.com/maps/dir/");
+  url.searchParams.set("api", "1");
+  url.searchParams.set("origin", `${start.lat.toFixed(6)},${start.lng.toFixed(6)}`);
+  url.searchParams.set("destination", `${end.lat.toFixed(6)},${end.lng.toFixed(6)}`);
+  url.searchParams.set("travelmode", "driving");
+
+  const waypoints = [];
+  if (routeWaypoints.length) {
+    for (const point of routeWaypoints.slice(0, 3)) {
+      waypoints.push(`${point.lat.toFixed(6)},${point.lng.toFixed(6)}`);
+    }
+  } else {
+    const distances = [0];
+    for (let i = 1; i < coordinates.length; i++) {
+      distances.push(distances[i - 1] + L.latLng(coordinates[i - 1]).distanceTo(L.latLng(coordinates[i])));
+    }
+    const waypointCount = Math.min(3, Math.max(0, coordinates.length - 2));
+    let index = 1;
+    for (let i = 1; i <= waypointCount; i++) {
+      const target = distances[distances.length - 1] * i / (waypointCount + 1);
+      while (index < coordinates.length - 2 && distances[index] < target) index++;
+      const point = coordinates[index].map((value) => value.toFixed(6)).join(",");
+      if (!waypoints.includes(point)) waypoints.push(point);
+    }
+  }
+  if (waypoints.length) url.searchParams.set("waypoints", waypoints.join("|"));
+
+  const avoid = [];
+  if (routingOptions.highwayPreference === 0) avoid.push("highways");
+  if (routingOptions.tollPreference === 0) avoid.push("tolls");
+  if (avoid.length) url.searchParams.set("avoid", avoid.join(","));
+  return url.href;
+}
+
 function formatWarnings(warnings) {
   return warnings?.map((warning) => warning.description || warning.text || JSON.stringify(warning)).join(" ");
 }
@@ -344,14 +647,16 @@ function formatWarnings(warnings) {
 createRouteButton.addEventListener("click", async () => {
   if (!origin || !finish) return;
   if (controller) controller.abort();
-  if (routeLayer) map.removeLayer(routeLayer);
-  routeLayer = undefined;
 
   const routingOptions = getRoutingOptions();
   const highwayPreference = routingOptions.highwayPreference;
   const tollPreference = routingOptions.tollPreference;
+  const routeOrigin = origin;
+  const routeFinish = finish;
+  const routeWaypoints = waypoints.map((waypoint) => waypoint.latlng);
   const request = new AbortController();
   controller = request;
+  routeRequest = request;
   createRouteButton.disabled = true;
   setMessage(status, "Calculating local-road route...");
   try {
@@ -360,10 +665,8 @@ createRouteButton.addEventListener("click", async () => {
       headers: { "Content-Type": "application/json" },
       signal: request.signal,
       body: JSON.stringify({
-        locations: [
-          { lat: origin.lat, lon: origin.lng },
-          { lat: finish.lat, lon: finish.lng },
-        ],
+        locations: [routeOrigin, ...routeWaypoints, routeFinish]
+          .map((point) => ({ lat: point.lat, lon: point.lng })),
         costing: "auto",
         costing_options: {
           auto: routingOptions.auto,
@@ -371,24 +674,40 @@ createRouteButton.addEventListener("click", async () => {
         directions_options: { units: "kilometers", language: "en-US" },
       }),
     });
+    if (request.signal.aborted) return;
     if (!response.ok) {
       const contentType = response.headers.get("content-type") || "";
       const error = contentType.includes("application/json") ? await response.json() : null;
       throw new Error(error?.error || `Routing service returned HTTP ${response.status}.`);
     }
     const result = await response.json();
-    const leg = result.trip?.legs?.[0];
-    if (!leg?.shape) throw new Error("The routing service did not return a route.");
+    if (request.signal.aborted) return;
+    const legs = result.trip?.legs;
+    if (!Array.isArray(legs) || legs.length !== routeWaypoints.length + 1 || legs.some((leg) => !leg.shape)) {
+      throw new Error("The routing service did not return every route leg.");
+    }
 
-    const coordinates = decodePolyline(leg.shape);
-    routeLayer = L.polyline(coordinates, {
+    const coordinates = legs.flatMap((leg) => decodePolyline(leg.shape));
+    const routeHitArea = L.polyline(coordinates, {
+      weight: 24,
+      opacity: 0,
+      bubblingMouseEvents: false,
+    });
+    const routeLine = L.polyline(coordinates, {
       color: "#7056a1",
       weight: 5,
       opacity: 0.9,
-    }).addTo(map);
-    const summary = leg.summary || {};
-    const lengthKm = Number(summary.length || 0);
-    const timeMinutes = Math.round(Number(summary.time || 0) / 60);
+      bubblingMouseEvents: false,
+    });
+    if (routeLayer) map.removeLayer(routeLayer);
+    routeLayer = L.featureGroup([routeHitArea, routeLine]).addTo(map);
+    const selectedRoute = routeLayer;
+    const directionsUrl = googleMapsDirectionsUrl(routeOrigin, routeFinish, coordinates, routingOptions, routeWaypoints);
+    routeLayer.on("click", (event) =>
+      showMapActions(event.latlng, selectedRoute, directionsUrl, routeWaypoints.length > 3));
+    const summaries = legs.map((leg) => leg.summary || {});
+    const lengthKm = summaries.reduce((total, summary) => total + Number(summary.length || 0), 0);
+    const timeMinutes = Math.round(summaries.reduce((total, summary) => total + Number(summary.time || 0), 0) / 60);
     routeLayer.bindTooltip(`${lengthKm.toFixed(1)} km · about ${timeMinutes} minutes`, {
       sticky: true,
     });
@@ -396,10 +715,12 @@ createRouteButton.addEventListener("click", async () => {
 
     let message = `Route: ${lengthKm.toFixed(1)} km, about ${timeMinutes} minutes.`;
     let problem = false;
-    if (highwayPreference === 0 && summary.has_highway) {
+    routeNeedsUpdate = false;
+    routeUpdateStatus.textContent = "";
+    if (highwayPreference === 0 && summaries.some((summary) => summary.has_highway)) {
       message += " No highway-free alternative was found.";
       problem = true;
-    } else if (tollPreference === 0 && summary.has_toll) {
+    } else if (tollPreference === 0 && summaries.some((summary) => summary.has_toll)) {
       message += " No toll-free alternative was found.";
       problem = true;
     }
@@ -416,7 +737,10 @@ createRouteButton.addEventListener("click", async () => {
   } finally {
     if (controller === request) {
       controller = undefined;
-      createRouteButton.disabled = false;
+    }
+    if (routeRequest === request) {
+      routeRequest = undefined;
+      createRouteButton.disabled = !origin || !finish;
     }
   }
 });
@@ -450,7 +774,7 @@ form.addEventListener("submit", async (event) => {
   if (controller) controller.abort();
   clearResult();
   if (!origin) {
-    setMessage(status, "Click the map to select a starting point first.", true);
+    setMessage(status, "Click the map and choose Set start point first.", true);
     return;
   }
   let minutes;
@@ -481,12 +805,14 @@ form.addEventListener("submit", async (event) => {
         denoise: 0,
       }),
     });
+    if (request.signal.aborted) return;
     if (!response.ok) {
       const contentType = response.headers.get("content-type") || "";
       const error = contentType.includes("application/json") ? await response.json() : null;
       throw new Error(error?.error || `Routing service returned HTTP ${response.status}. It may still be starting.`);
     }
     const result = await response.json();
+    if (request.signal.aborted) return;
     if (result.type !== "FeatureCollection" || !Array.isArray(result.features) || !result.features.length) {
       throw new Error("The routing service returned no contours for this point.");
     }
@@ -505,6 +831,7 @@ form.addEventListener("submit", async (event) => {
       }),
       onEachFeature: (feature, featureLayer) => featureLayer.bindTooltip(`${feature.properties.contour} minutes`),
     }).addTo(map);
+    if (routeLayer) routeLayer.bringToFront();
     for (const [index, time] of minutes.entries()) {
       const item = document.createElement("div");
       item.className = "legend-item";
@@ -567,6 +894,8 @@ async function saveMap() {
   });
   const markers = visibleMapElements(".leaflet-shadow-pane img, .leaflet-marker-pane img", mapBounds)
     .map((item) => ({ ...item, url: item.element.currentSrc || item.element.src }));
+  const routeMarkers = visibleMapElements(".leaflet-marker-pane .waypoint-marker, .leaflet-marker-pane .finish-marker", mapBounds)
+    .map((item) => ({ ...item, number: item.element.classList.contains("waypoint-marker") ? item.element.textContent : "" }));
   const legendItems = Array.from(legend.querySelectorAll(".legend-item"), (item) => ({
     color: item.querySelector(".swatch").style.backgroundColor,
     text: item.textContent,
@@ -618,6 +947,23 @@ async function saveMap() {
   for (const item of markers) {
     const image = await loadImage(item.url);
     context.drawImage(image, item.x, item.y, item.width, item.height);
+  }
+  for (const item of routeMarkers) {
+    const radius = item.width / 2 - 1;
+    context.beginPath();
+    context.arc(item.x + item.width / 2, item.y + item.height / 2, radius, 0, 2 * Math.PI);
+    context.fillStyle = item.number ? "#125b76" : "#d73027";
+    context.fill();
+    context.strokeStyle = "#fff";
+    context.lineWidth = item.number ? 2 : 3;
+    context.stroke();
+    if (item.number) {
+      context.fillStyle = "#fff";
+      context.font = "700 13px sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(item.number, item.x + item.width / 2, item.y + item.height / 2);
+    }
   }
   context.restore();
 

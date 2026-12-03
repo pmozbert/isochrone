@@ -25,14 +25,13 @@
         </form>
         <button id="home-location" type="button">Home</button>
       </div>
-      <p>Click the map or click Home to choose a starting point, then generate travel-time contours.</p>
+      <p>Click the map and choose Set start point, or click Home, then generate travel-time contours.</p>
       <p id="location">No starting point selected.</p>
       <h2 id="plan-route-title">Plan Route</h2>
-      <div class="point-buttons">
-        <button id="set-start" type="button">Set start on map</button>
-        <button id="set-finish" type="button" disabled>Set finish on map</button>
-      </div>
       <p id="route-point-status" class="note">Start at your location or select it on the map.</p>
+      <ol id="route-stops" aria-label="Route stops"></ol>
+      <p id="route-reorder-help" class="note" hidden>Drag stops to reorder them; the first is Start and the last is End. Use arrow keys on a handle to reorder.</p>
+      <p id="route-update-status" class="note" role="status" aria-live="polite"></p>
       <button id="create-route" type="button" disabled>Create route</button>
       <div id="legend" aria-label="Contour legend"></div>
       <button id="save-map" type="button">Save map as PNG</button>

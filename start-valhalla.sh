@@ -27,6 +27,7 @@ touch /custom_files/.graph-built
 config=/custom_files/valhalla.json
 jq '.service_limits.isochrone.max_time_contour = 500 |
     .service_limits.isochrone.max_contours = 12 |
+    .service_limits.auto.max_locations = 20 |
     .service_limits.allow_hard_exclusions = true' "$config" | sponge "$config"
 echo "INFO: Starting valhalla service with a 500-minute limit."
 exec valhalla_service "$config" "${server_threads:-2}"
