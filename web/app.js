@@ -84,9 +84,17 @@ const routePointStatus = document.getElementById("route-point-status");
 const routeStops = document.getElementById("route-stops");
 const routeReorderHelp = document.getElementById("route-reorder-help");
 const routeUpdateStatus = document.getElementById("route-update-status");
+const routeObjective = document.getElementById("route-objective");
 const routeHighways = document.getElementById("route-highways");
 const routeTolls = document.getElementById("route-tolls");
+const routeFerries = document.getElementById("route-ferries");
+const routeLivingStreets = document.getElementById("route-living-streets");
+const routeRestrictiveRoads = document.getElementById("route-restrictive-roads");
 const routeSurfaces = document.getElementById("route-surfaces");
+const contourGeneralizeInput = document.getElementById("contour-generalize");
+const contourGeneralizeValue = document.getElementById("contour-generalize-value");
+const contourDenoiseInput = document.getElementById("contour-denoise");
+const contourDenoiseValue = document.getElementById("contour-denoise-value");
 const preferencesDialog = document.getElementById("preferences-dialog");
 let origin;
 let marker;
@@ -134,6 +142,20 @@ preferencesDialog.addEventListener("click", (event) => {
   if (event.target === preferencesDialog) preferencesDialog.close();
 });
 
+for (const preference of [
+  routeObjective,
+  routeHighways,
+  routeTolls,
+  routeFerries,
+  routeLivingStreets,
+  routeRestrictiveRoads,
+  routeSurfaces,
+]) {
+  preference.addEventListener("change", () => {
+    if (origin && finish && routeLayer) routeChanged();
+  });
+}
+
 lightnessInput.addEventListener("input", () => {
   tiles.setOpacity(1 - Number(lightnessInput.value) / 100);
   lightnessValue.textContent = `${lightnessInput.value}%`;
@@ -142,6 +164,14 @@ lightnessInput.addEventListener("input", () => {
 contourWidthInput.addEventListener("input", () => {
   contourWidthValue.textContent = `${contourWidthInput.value} px`;
   if (layer) layer.setStyle({ weight: Number(contourWidthInput.value) });
+});
+
+contourGeneralizeInput.addEventListener("input", () => {
+  contourGeneralizeValue.textContent = `${contourGeneralizeInput.value} m`;
+});
+
+contourDenoiseInput.addEventListener("input", () => {
+  contourDenoiseValue.textContent = `${Math.round(Number(contourDenoiseInput.value) * 100)}%`;
 });
 
 baseMapSelect.addEventListener("change", () => {
@@ -604,18 +634,34 @@ function getRoutingOptions() {
   const surface = surfaceOptions[routeSurfaces.value];
   const highwayPreference = Number(routeHighways.value);
   const tollPreference = Number(routeTolls.value);
+  const ferryPreference = Number(routeFerries.value);
+  const livingStreetPreference = Number(routeLivingStreets.value);
+  const avoidRestrictiveRoads = routeRestrictiveRoads.value === "avoid";
+  const useDistance = routeObjective.value === "shortest"
+    ? 1
+    : routeObjective.value === "balanced"
+      ? 0.5
+      : 0;
   return {
     highwayPreference,
     tollPreference,
     auto: {
       use_highways: highwayPreference,
       use_tolls: tollPreference,
+      use_ferry: ferryPreference,
+      use_living_streets: livingStreetPreference,
+      use_distance: useDistance,
       use_roads: surface.use_roads,
       use_tracks: surface.use_tracks,
       service_penalty: surface.service_penalty,
       exclude_highways: highwayPreference === 0,
       exclude_tolls: tollPreference === 0,
       exclude_unpaved: surface.exclude_unpaved,
+      ...(avoidRestrictiveRoads ? {
+        gate_penalty: 3000,
+        private_access_penalty: 5000,
+        destination_only_penalty: 5000,
+      } : {}),
     },
   };
 }
@@ -890,7 +936,8 @@ form.addEventListener("submit", async (event) => {
         costing_options: { auto: routingOptions.auto },
         contours: minutes.map((time, index) => ({ time, color: colors[index].slice(1) })),
         polygons: true,
-        denoise: 0,
+        denoise: Number(contourDenoiseInput.value),
+        generalize: Number(contourGeneralizeInput.value),
       }),
     });
     if (request.signal.aborted) return;

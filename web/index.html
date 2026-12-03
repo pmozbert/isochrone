@@ -56,6 +56,12 @@
     </div>
     <section aria-labelledby="routing-preferences-title">
       <h3 id="routing-preferences-title">Routing</h3>
+      <label for="route-objective">Route objective</label>
+      <select id="route-objective">
+        <option value="fastest">Fastest</option>
+        <option value="balanced" selected>Balanced</option>
+        <option value="shortest">Shortest distance</option>
+      </select>
       <label for="route-highways">Highways</label>
       <select id="route-highways">
         <option value="0">Avoid / exclude</option>
@@ -68,6 +74,23 @@
         <option value="0.5">Neutral</option>
         <option value="1">Prefer</option>
       </select>
+      <label for="route-ferries">Ferries</label>
+      <select id="route-ferries">
+        <option value="0">Avoid</option>
+        <option value="0.5" selected>Neutral</option>
+        <option value="1">Prefer</option>
+      </select>
+      <label for="route-living-streets">Residential and living streets</label>
+      <select id="route-living-streets">
+        <option value="0" selected>Avoid</option>
+        <option value="0.5">Neutral</option>
+        <option value="1">Prefer</option>
+      </select>
+      <label for="route-restrictive-roads">Restrictive roads</label>
+      <select id="route-restrictive-roads">
+        <option value="neutral" selected>Neutral</option>
+        <option value="avoid">Avoid gates, private and destination-only roads</option>
+      </select>
       <label for="route-surfaces">Local and dirt roads</label>
       <select id="route-surfaces">
         <option value="balanced">Balanced</option>
@@ -79,6 +102,12 @@
       <h3 id="contour-preferences-title">Isochrones</h3>
       <label for="minutes">Minutes (up to 12, maximum 500)</label>
       <input id="minutes" form="form" value="30, 60, 120, 180, 210, 240, 300, 330, 360, 390, 420, 450" autocomplete="off">
+      <label for="contour-generalize">Contour smoothing: <output id="contour-generalize-value" for="contour-generalize">200 m</output></label>
+      <input id="contour-generalize" type="range" min="0" max="1000" step="50" value="200" aria-describedby="contour-generalize-help">
+      <p class="note" id="contour-generalize-help">Higher values simplify contour edges; 0 keeps the original detail.</p>
+      <label for="contour-denoise">Remove fragmented contours: <output id="contour-denoise-value" for="contour-denoise">20%</output></label>
+      <input id="contour-denoise" type="range" min="0" max="1" step="0.05" value="0.2" aria-describedby="contour-denoise-help">
+      <p class="note" id="contour-denoise-help">Higher values remove more small disconnected areas. 0 keeps all contours.</p>
       <label for="contour-width">Contour line width: <output id="contour-width-value" for="contour-width">1 px</output></label>
       <input id="contour-width" type="range" min="0" max="5" step="0.5" value="1">
     </section>
