@@ -309,12 +309,7 @@ function decodePolyline(encoded, precision = 6) {
   return coordinates;
 }
 
-createRouteButton.addEventListener("click", async () => {
-  if (!origin || !finish) return;
-  if (controller) controller.abort();
-  if (routeLayer) map.removeLayer(routeLayer);
-  routeLayer = undefined;
-
+function getRoutingOptions() {
   const surfaceOptions = {
     balanced: { use_roads: 0.5, use_tracks: 0.5, service_penalty: 15, exclude_unpaved: false },
     prefer: { use_roads: 1, use_tracks: 1, service_penalty: 0, exclude_unpaved: false },
@@ -323,6 +318,31 @@ createRouteButton.addEventListener("click", async () => {
   const surface = surfaceOptions[routeSurfaces.value];
   const highwayPreference = Number(routeHighways.value);
   const tollPreference = Number(routeTolls.value);
+  return {
+    highwayPreference,
+    tollPreference,
+    auto: {
+      use_highways: highwayPreference,
+      use_tolls: tollPreference,
+      use_roads: surface.use_roads,
+      use_tracks: surface.use_tracks,
+      service_penalty: surface.service_penalty,
+      exclude_highways: highwayPreference === 0,
+      exclude_tolls: tollPreference === 0,
+      exclude_unpaved: surface.exclude_unpaved,
+    },
+  };
+}
+
+createRouteButton.addEventListener("click", async () => {
+  if (!origin || !finish) return;
+  if (controller) controller.abort();
+  if (routeLayer) map.removeLayer(routeLayer);
+  routeLayer = undefined;
+
+  const routingOptions = getRoutingOptions();
+  const highwayPreference = routingOptions.highwayPreference;
+  const tollPreference = routingOptions.tollPreference;
   const request = new AbortController();
   controller = request;
   createRouteButton.disabled = true;
@@ -339,16 +359,7 @@ createRouteButton.addEventListener("click", async () => {
         ],
         costing: "auto",
         costing_options: {
-          auto: {
-            use_highways: highwayPreference,
-            use_tolls: tollPreference,
-            use_roads: surface.use_roads,
-            use_tracks: surface.use_tracks,
-            service_penalty: surface.service_penalty,
-            exclude_highways: highwayPreference === 0,
-            exclude_tolls: tollPreference === 0,
-            exclude_unpaved: surface.exclude_unpaved,
-          },
+          auto: routingOptions.auto,
         },
         directions_options: { units: "kilometers", language: "en-US" },
       }),
@@ -368,12 +379,14 @@ createRouteButton.addEventListener("click", async () => {
       weight: 5,
       opacity: 0.9,
     }).addTo(map);
-    routeLayer.bindTooltip("Route avoids highways and favors local roads");
-    map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
-
     const summary = leg.summary || {};
     const lengthKm = Number(summary.length || 0);
     const timeMinutes = Math.round(Number(summary.time || 0) / 60);
+    routeLayer.bindTooltip(`${lengthKm.toFixed(1)} km · about ${timeMinutes} minutes`, {
+      sticky: true,
+    });
+    map.fitBounds(routeLayer.getBounds(), { padding: [30, 30] });
+
     if (highwayPreference === 0 && summary.has_highway) {
       status.textContent = `Route: ${lengthKm.toFixed(1)} km, about ${timeMinutes} minutes. No highway-free alternative was found.`;
     } else if (tollPreference === 0 && summary.has_toll) {
@@ -425,6 +438,7 @@ form.addEventListener("submit", async (event) => {
   controller = request;
   button.disabled = true;
   status.textContent = "Calculating. Longer travel times can take a while...";
+  const routingOptions = getRoutingOptions();
   try {
     const response = await fetch("/isochrone", {
       method: "POST",
@@ -433,6 +447,7 @@ form.addEventListener("submit", async (event) => {
       body: JSON.stringify({
         locations: [{ lat: origin.lat, lon: origin.lng }],
         costing: "auto",
+        costing_options: { auto: routingOptions.auto },
         contours: minutes.map((time, index) => ({ time, color: colors[index].slice(1) })),
         polygons: true,
         denoise: 0,

@@ -8,7 +8,7 @@ Use **Home** at any time to center and select the current location. Changing the
 
 Left-click or right-click the map to select a starting point. Right-click also copies the latitude and longitude in Google Maps format and shows an **Open in Google Maps** link. Coordinates can also be copied from the sidebar.
 
-Use **Set finish on map** to select a destination, then choose highway, toll-road, and local-road preferences before using **Create route**. **Avoid highways** and **Avoid toll roads** send hard exclusion options to Valhalla; if no alternative exists, the route response will explain that a road-free route was unavailable. **Avoid local roads** excludes unpaved roads. Road quality and dirt-road suitability are not guaranteed.
+Use **Set finish on map** to select a destination, then choose highway, toll-road, and local-road preferences before using **Create route**. The same costing preferences are used for route calculations and newly generated isochrones. **Avoid / exclude** sends hard exclusion options to Valhalla. **Avoid local roads** excludes unpaved roads. Road quality and dirt-road suitability are not guaranteed.
 
 Adjust **Background lightness** from the original map colors (0%) to white (100%) to make the contours easier to see. Use **Save map as PNG** to download the current map view, including the chosen base map and background lightness, visible contours, the starting marker, the legend, and the applicable map attribution. Wait for map tiles to finish loading first. PNG preserves the map's text and lines without lossy compression.
 
