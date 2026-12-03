@@ -78,7 +78,9 @@
     <section aria-labelledby="contour-preferences-title">
       <h3 id="contour-preferences-title">Isochrones</h3>
       <label for="minutes">Minutes (up to 12, maximum 500)</label>
-      <input id="minutes" form="form" value="140, 160, 180, 200, 220, 240, 260" autocomplete="off">
+      <input id="minutes" form="form" value="30, 60, 120, 180, 210, 240, 300, 330, 360, 390, 420, 450" autocomplete="off">
+      <label for="contour-width">Contour line width: <output id="contour-width-value" for="contour-width">1 px</output></label>
+      <input id="contour-width" type="range" min="0" max="5" step="0.5" value="1">
     </section>
     <section aria-labelledby="map-preferences-title">
       <h3 id="map-preferences-title">Map</h3>

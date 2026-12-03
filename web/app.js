@@ -68,6 +68,8 @@ let tiles = L.tileLayer(baseMaps[baseMapSelect.value].url, {
 
 const form = document.getElementById("form");
 const minutesInput = document.getElementById("minutes");
+const contourWidthInput = document.getElementById("contour-width");
+const contourWidthValue = document.getElementById("contour-width-value");
 const locationText = document.getElementById("location");
 const status = document.getElementById("status");
 const legend = document.getElementById("legend");
@@ -99,6 +101,7 @@ let routeNeedsUpdate = false;
 let locationRequestId = 0;
 const waypoints = [];
 const maxWaypoints = 18;
+let contourMaskId = 0;
 
 function setMessage(element, message, problem = false) {
   element.textContent = message;
@@ -134,6 +137,11 @@ preferencesDialog.addEventListener("click", (event) => {
 lightnessInput.addEventListener("input", () => {
   tiles.setOpacity(1 - Number(lightnessInput.value) / 100);
   lightnessValue.textContent = `${lightnessInput.value}%`;
+});
+
+contourWidthInput.addEventListener("input", () => {
+  contourWidthValue.textContent = `${contourWidthInput.value} px`;
+  if (layer) layer.setStyle({ weight: Number(contourWidthInput.value) });
 });
 
 baseMapSelect.addEventListener("change", () => {
@@ -189,8 +197,9 @@ function waypointIcon(number) {
 function routeChanged() {
   if (routeRequest) routeRequest.abort();
   routeNeedsUpdate = true;
-  routeUpdateStatus.textContent = "Route stops changed. Click Create route to update the route.";
-  setMessage(status, "Route stops changed. Click Create route to update the route.");
+  const message = `Route stops changed. Click ${createRouteButton.textContent} to calculate the route.`;
+  routeUpdateStatus.textContent = message;
+  setMessage(status, message);
 }
 
 function updateRouteStops(points) {
@@ -215,7 +224,7 @@ function updateRouteStops(points) {
   renderRouteStops();
   routeChanged();
   if (startChanged && layer) {
-    setMessage(status, "Starting point changed. Existing isochrones remain; generate again to update them. Click Create route to update the route.");
+    setMessage(status, `Starting point changed. Existing isochrones remain; generate again to update them. Click ${createRouteButton.textContent} to calculate the route.`);
   }
 }
 
@@ -371,6 +380,7 @@ function clearRoute() {
   if (routeRequest) routeRequest.abort();
   if (routeLayer) map.removeLayer(routeLayer);
   routeLayer = undefined;
+  createRouteButton.textContent = "Create route";
   if (finishMarker) map.removeLayer(finishMarker);
   finishMarker = undefined;
   finish = undefined;
@@ -414,10 +424,15 @@ function selectFinishPoint(latlng) {
   else finishMarker = L.marker(finish, { icon: finishIcon }).addTo(map);
   if (routeLayer) map.removeLayer(routeLayer);
   routeLayer = undefined;
+  createRouteButton.textContent = "Create route";
   routePointStatus.textContent = `Finish: ${finish.lat.toFixed(5)}, ${finish.lng.toFixed(5)}`;
   createRouteButton.disabled = false;
   renderRouteStops();
   if (waypoints.length) routeChanged();
+  else {
+    routeNeedsUpdate = false;
+    routeUpdateStatus.textContent = "";
+  }
   setMessage(status, "Finish point selected. Create route to calculate.");
 }
 
@@ -448,7 +463,7 @@ function showMapActions(latlng, selectedRoute, directionsUrl, googleWaypointsLim
     content.append(directionsLink);
     const note = document.createElement("p");
     note.textContent = routeNeedsUpdate
-      ? "This route is out of date. Create the route again before opening it in Google Maps."
+      ? "This route is out of date. Update the route before opening it in Google Maps."
       : googleWaypointsLimited
         ? "Google Maps includes only the first three waypoints and may choose a different route."
         : "Google Maps may choose a different route.";
@@ -701,6 +716,7 @@ createRouteButton.addEventListener("click", async () => {
     });
     if (routeLayer) map.removeLayer(routeLayer);
     routeLayer = L.featureGroup([routeHitArea, routeLine]).addTo(map);
+    createRouteButton.textContent = "Update route";
     const selectedRoute = routeLayer;
     const directionsUrl = googleMapsDirectionsUrl(routeOrigin, routeFinish, coordinates, routingOptions, routeWaypoints);
     routeLayer.on("click", (event) =>
@@ -769,6 +785,78 @@ function contourColors(count) {
   });
 }
 
+function createContourLayer(features, colors, minutes) {
+  const colorFor = (feature) => colors[minutes.indexOf(Number(feature.properties.contour))];
+  const fills = L.geoJSON({ type: "FeatureCollection", features }, {
+    style: (feature) => ({ stroke: false, fillColor: colorFor(feature), fillOpacity: 0.24 }),
+    onEachFeature: (feature, featureLayer) => featureLayer.bindTooltip(`${feature.properties.contour} minutes`),
+  });
+  const outlines = L.geoJSON({ type: "FeatureCollection", features }, {
+    interactive: false,
+    style: (feature) => ({ color: colorFor(feature), weight: Number(contourWidthInput.value), fill: false }),
+  });
+  const contourLayer = L.featureGroup([fills, outlines]).addTo(map);
+  const paths = fills.getLayers().map((featureLayer) => ({
+    element: featureLayer.getElement(),
+    minutes: Number(featureLayer.feature.properties.contour),
+  }));
+  const svg = paths[0].element.ownerSVGElement;
+  const ns = "http://www.w3.org/2000/svg";
+  const defs = document.createElementNS(ns, "defs");
+  svg.prepend(defs);
+
+  paths.forEach((path) => {
+    path.id = `contour-mask-shape-${++contourMaskId}`;
+    path.shape = document.createElementNS(ns, "path");
+    path.shape.id = path.id;
+    path.shape.setAttribute("fill-rule", "evenodd");
+    defs.append(path.shape);
+  });
+  const masks = [];
+  paths.forEach((path, index) => {
+    // Same-duration features also need masking where they overlap.
+    const excluded = paths.filter((other, otherIndex) =>
+      other.minutes < path.minutes || (other.minutes === path.minutes && otherIndex > index));
+    if (!excluded.length) return;
+    const mask = document.createElementNS(ns, "mask");
+    mask.id = `contour-mask-${++contourMaskId}`;
+    mask.setAttribute("maskUnits", "userSpaceOnUse");
+    mask.setAttribute("maskContentUnits", "userSpaceOnUse");
+    const background = document.createElementNS(ns, "rect");
+    background.setAttribute("fill", "white");
+    mask.append(background);
+    for (const other of excluded) {
+      const shape = document.createElementNS(ns, "use");
+      shape.setAttribute("href", `#${other.id}`);
+      shape.setAttribute("fill", "black");
+      mask.append(shape);
+    }
+    defs.append(mask);
+    path.element.setAttribute("mask", `url(#${mask.id})`);
+    masks.push({ mask, background });
+  });
+
+  const updateMasks = () => {
+    for (const path of paths) path.shape.setAttribute("d", path.element.getAttribute("d"));
+    const viewBox = svg.viewBox.baseVal;
+    for (const { mask, background } of masks) {
+      for (const element of [mask, background]) {
+        element.setAttribute("x", viewBox.x);
+        element.setAttribute("y", viewBox.y);
+        element.setAttribute("width", viewBox.width);
+        element.setAttribute("height", viewBox.height);
+      }
+    }
+  };
+  updateMasks();
+  map.on("moveend zoomend viewreset", updateMasks);
+  contourLayer.on("remove", () => {
+    map.off("moveend zoomend viewreset", updateMasks);
+    defs.remove();
+  });
+  return contourLayer;
+}
+
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (controller) controller.abort();
@@ -823,14 +911,7 @@ form.addEventListener("submit", async (event) => {
       throw new Error("The routing service did not return every requested contour.");
     }
     features.sort((a, b) => b.properties.contour - a.properties.contour);
-    layer = L.geoJSON({ type: "FeatureCollection", features }, {
-      style: (feature) => ({
-        color: colors[minutes.indexOf(Number(feature.properties.contour))],
-        weight: 2,
-        fillOpacity: 0.24,
-      }),
-      onEachFeature: (feature, featureLayer) => featureLayer.bindTooltip(`${feature.properties.contour} minutes`),
-    }).addTo(map);
+    layer = createContourLayer(features, colors, minutes);
     if (routeLayer) routeLayer.bringToFront();
     for (const [index, time] of minutes.entries()) {
       const item = document.createElement("div");
