@@ -7,7 +7,7 @@ On startup, the app requests the browser's current location and uses it as the d
 
 Use **Home** at any time to center and select the current location. Changing the starting point keeps existing isochrones visible until you generate again.
 
-Left-click or right-click the map to select a starting point. Right-click also copies the latitude and longitude in Google Maps format and shows an **Open in Google Maps** link.
+Left-click the map to select a starting point. Right-click copies the latitude and longitude in Google Maps format and shows an **Open in Google Maps** link without changing the selected points.
 
 Use **Preferences** to adjust highway, toll-road, and local-road routing, the base map and background lightness, and the isochrone minutes. Use **Set finish on map** to select a destination, then choose **Create route**. The same routing preferences are used for route calculations and newly generated isochrones. **Avoid / exclude** sends hard exclusion options to Valhalla. **Avoid local roads** excludes unpaved roads. Road quality and dirt-road suitability are not guaranteed.
 

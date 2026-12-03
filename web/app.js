@@ -226,11 +226,6 @@ map.on("contextmenu", (event) => {
   event.originalEvent.preventDefault();
   const coordinates = `${event.latlng.lat.toFixed(6)}, ${event.latlng.lng.toFixed(6)}`;
   copyText(coordinates);
-  if (pointMode === "finish") {
-    selectFinishPoint(event.latlng);
-  } else {
-    selectStartingPoint(event.latlng, "Point selected.");
-  }
   L.popup()
     .setLatLng(event.latlng)
     .setContent(`<strong>${coordinates}</strong><br><a href="https://www.google.com/maps?q=${encodeURIComponent(coordinates)}" target="_blank" rel="noopener">Open in Google Maps</a>`)
